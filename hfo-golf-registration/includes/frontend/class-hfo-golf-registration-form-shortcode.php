@@ -93,7 +93,7 @@ class HFO_Golf_Registration_Form_Shortcode {
 		ob_start();
 		$this->enqueue_assets( true );
 
-		$recaptcha_site_key = (string) get_option( self::RECAPTCHA_SITE_KEY_OPTION, '' );
+		$recaptcha_site_key = trim( (string) get_option( self::RECAPTCHA_SITE_KEY_OPTION, '' ) );
 		?>
 		<form class="hfo-golf-registration-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-hfo-golf-registration-form data-recaptcha-site-key="<?php echo esc_attr( $recaptcha_site_key ); ?>" data-recaptcha-action="<?php echo esc_attr( self::RECAPTCHA_ACTION ); ?>" data-golf-price="<?php echo esc_attr( $this->get_event_price( $event_id, 'golf_price' ) ); ?>" data-lunch-price="<?php echo esc_attr( $this->get_event_price( $event_id, 'lunch_price' ) ); ?>" data-dinner-price="<?php echo esc_attr( $this->get_event_price( $event_id, 'dinner_price' ) ); ?>" data-platinum-sponsor-price="<?php echo esc_attr( $this->get_event_price( $event_id, 'platinum_sponsor_price' ) ); ?>" data-gold-sponsor-price="<?php echo esc_attr( $this->get_event_price( $event_id, 'gold_sponsor_price' ) ); ?>" data-silver-sponsor-price="<?php echo esc_attr( $this->get_event_price( $event_id, 'silver_sponsor_price' ) ); ?>" data-tee-sponsor-price="<?php echo esc_attr( $this->get_event_price( $event_id, 'tee_sponsor_price' ) ); ?>" novalidate>
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>" />
@@ -529,62 +529,84 @@ class HFO_Golf_Registration_Form_Shortcode {
 	 * @return void
 	 */
 	public function validate_anti_spam() {
-		$honeypot_value = isset( $_POST[ self::HONEYPOT_FIELD ] ) ? trim( sanitize_text_field( wp_unslash( $_POST[ self::HONEYPOT_FIELD ] ) ) ) : '';
+		$result = self::check_anti_spam( $_POST );
+		if ( is_wp_error( $result ) ) {
+			wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 403 ) );
+		}
+	}
 
-		if ( '' !== $honeypot_value ) {
-			wp_die( esc_html__( 'Verification failed. Please try again.', 'hfo-golf-registration' ) );
+	/**
+	 * Checks a slashed WordPress request before any registration side effects.
+	 *
+	 * @param array $request Raw request fields.
+	 * @return true|WP_Error
+	 */
+	public static function check_anti_spam( $request ) {
+		$failure = new WP_Error( 'hfo_verification_failed', __( 'Verification failed. Please try again.', 'hfo-golf-registration' ) );
+
+		// Reject missing, malformed and populated honeypot fields before calling Google.
+		if ( ! isset( $request[ self::HONEYPOT_FIELD ] ) || ! is_string( $request[ self::HONEYPOT_FIELD ] ) || '' !== wp_unslash( $request[ self::HONEYPOT_FIELD ] ) ) {
+			return $failure;
 		}
 
-		$site_key   = (string) get_option( self::RECAPTCHA_SITE_KEY_OPTION, '' );
-		$secret_key = (string) get_option( self::RECAPTCHA_SECRET_KEY_OPTION, '' );
+		$site_key   = trim( (string) get_option( self::RECAPTCHA_SITE_KEY_OPTION, '' ) );
+		$secret_key = trim( (string) get_option( self::RECAPTCHA_SECRET_KEY_OPTION, '' ) );
 
-		if ( '' === trim( $site_key ) || '' === trim( $secret_key ) ) {
-			wp_die( esc_html__( 'Registration verification is not configured. Please contact the event organizer.', 'hfo-golf-registration' ) );
+		if ( '' === $site_key || '' === $secret_key ) {
+			return new WP_Error( 'hfo_verification_not_configured', __( 'Registration verification is not configured. Please contact the event organizer.', 'hfo-golf-registration' ) );
 		}
 
-		$token = isset( $_POST[ self::RECAPTCHA_TOKEN_FIELD ] ) ? trim( sanitize_text_field( wp_unslash( $_POST[ self::RECAPTCHA_TOKEN_FIELD ] ) ) ) : '';
+		if ( ! isset( $request[ self::RECAPTCHA_TOKEN_FIELD ] ) || ! is_string( $request[ self::RECAPTCHA_TOKEN_FIELD ] ) ) {
+			return $failure;
+		}
 
-		if ( '' === $token ) {
-			wp_die( esc_html__( 'Verification failed. Please try again.', 'hfo-golf-registration' ) );
+		$token = trim( wp_unslash( $request[ self::RECAPTCHA_TOKEN_FIELD ] ) );
+		if ( '' === $token || strlen( $token ) > 16384 ) {
+			return $failure;
 		}
 
 		$args = array(
-			'timeout' => 10,
-			'body'    => array(
+			'timeout'     => 10,
+			'redirection' => 0,
+			'body'        => array(
 				'secret'   => $secret_key,
 				'response' => $token,
 			),
 		);
 
-		if ( ! empty( $_SERVER['REMOTE_ADDR'] ) ) {
-			$args['body']['remoteip'] = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) );
+		if ( ! empty( $_SERVER['REMOTE_ADDR'] ) && filter_var( $_SERVER['REMOTE_ADDR'], FILTER_VALIDATE_IP ) ) {
+			$args['body']['remoteip'] = $_SERVER['REMOTE_ADDR'];
 		}
 
 		$response = wp_remote_post( 'https://www.google.com/recaptcha/api/siteverify', $args );
-
-		if ( is_wp_error( $response ) ) {
-			wp_die( esc_html__( 'Verification failed. Please try again.', 'hfo-golf-registration' ) );
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return $failure;
 		}
 
 		$body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
-
-		if ( ! is_array( $body ) || empty( $body['success'] ) || self::RECAPTCHA_ACTION !== (string) ( $body['action'] ?? '' ) ) {
-			wp_die( esc_html__( 'Verification failed. Please try again.', 'hfo-golf-registration' ) );
+		if ( ! is_array( $body ) || true !== ( $body['success'] ?? false ) || self::RECAPTCHA_ACTION !== ( $body['action'] ?? '' ) ) {
+			return $failure;
 		}
 
-		// Reject tokens issued for other domains, even when the site key is shared.
+		// Match the configured public WordPress hostname, allowing only its www alias.
 		$expected_hostname = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
-		$token_hostname    = isset( $body['hostname'] ) ? strtolower( (string) $body['hostname'] ) : '';
-		if ( '' === $expected_hostname || $token_hostname !== $expected_hostname ) {
-			wp_die( esc_html__( 'Verification failed. Please try again.', 'hfo-golf-registration' ) );
+		$token_hostname    = isset( $body['hostname'] ) && is_string( $body['hostname'] ) ? strtolower( $body['hostname'] ) : '';
+		if ( '' === $expected_hostname || '' === $token_hostname || preg_replace( '/^www\./', '', $token_hostname ) !== preg_replace( '/^www\./', '', $expected_hostname ) ) {
+			return $failure;
 		}
 
-		$score         = isset( $body['score'] ) && is_numeric( $body['score'] ) ? (float) $body['score'] : 0;
-		$minimum_score = (float) get_option( self::RECAPTCHA_MINIMUM_SCORE_OPTION, 0.5 );
-
-		if ( $score < $minimum_score ) {
-			wp_die( esc_html__( 'Verification failed. Please try again.', 'hfo-golf-registration' ) );
+		// v3 must return an actual score, including when the configured minimum is zero.
+		if ( ! isset( $body['score'] ) || ( ! is_int( $body['score'] ) && ! is_float( $body['score'] ) ) || $body['score'] < 0 || $body['score'] > 1 ) {
+			return $failure;
 		}
+
+		$configured_score = get_option( self::RECAPTCHA_MINIMUM_SCORE_OPTION, 0.5 );
+		$minimum_score    = is_numeric( $configured_score ) && (float) $configured_score >= 0 && (float) $configured_score <= 1 ? (float) $configured_score : 0.5;
+		if ( $body['score'] < $minimum_score ) {
+			return $failure;
+		}
+
+		return true;
 	}
 
 
@@ -631,16 +653,23 @@ class HFO_Golf_Registration_Form_Shortcode {
 			wp_add_inline_style( 'hfo-golf-registration-form', $custom_css );
 		}
 
+		self::enqueue_recaptcha_assets();
+
 		wp_enqueue_script(
 			'hfo-golf-registration-form',
 			plugins_url( 'assets/js/hfo-golf-registration-form.js', HFO_GOLF_REGISTRATION_FILE ),
-			array(),
+			array( 'hfo-golf-registration-recaptcha-submit' ),
 			HFO_GOLF_REGISTRATION_VERSION,
 			true
 		);
+	}
 
-		$site_key = (string) get_option( self::RECAPTCHA_SITE_KEY_OPTION, '' );
-
+	/**
+	 * Enqueue the shared token acquisition script for both native forms.
+	 */
+	public static function enqueue_recaptcha_assets() {
+		$site_key = trim( (string) get_option( self::RECAPTCHA_SITE_KEY_OPTION, '' ) );
+		$dependencies = array();
 		if ( '' !== $site_key ) {
 			wp_enqueue_script(
 				'hfo-golf-registration-recaptcha',
@@ -649,7 +678,15 @@ class HFO_Golf_Registration_Form_Shortcode {
 				null,
 				true
 			);
+			$dependencies[] = 'hfo-golf-registration-recaptcha';
 		}
+		wp_enqueue_script(
+			'hfo-golf-registration-recaptcha-submit',
+			plugins_url( 'assets/js/hfo-golf-registration-recaptcha-submit.js', HFO_GOLF_REGISTRATION_FILE ),
+			$dependencies,
+			HFO_GOLF_REGISTRATION_VERSION,
+			true
+		);
 	}
 
 	/**
@@ -1460,3 +1497,4 @@ class HFO_Golf_Registration_Form_Shortcode {
 		<?php
 	}
 }
+

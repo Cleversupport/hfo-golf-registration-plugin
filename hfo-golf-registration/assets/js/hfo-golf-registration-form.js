@@ -381,7 +381,6 @@
 		var nextButton = form.querySelector('[data-hfo-golf-registration-next]');
 		var submitButton = form.querySelector('.hfo-golf-registration-submit');
 		var currentStepKey = 'registration_type';
-		var isSubmittingWithRecaptcha = false;
 
 		function getRegistrationType() {
 			return getFieldValue(form, 'registration_type') || 'individual';
@@ -507,67 +506,14 @@
 			});
 		}
 
-		form.addEventListener('submit', function (event) {
-			var siteKey = form.dataset.recaptchaSiteKey || '';
-			var action = form.dataset.recaptchaAction || 'hfo_golf_registration_submit';
-			var tokenField = form.querySelector('[data-hfo-golf-registration-recaptcha-token]');
-
-			prepareFormForSubmit(form);
-
-			if (isSubmittingWithRecaptcha) {
-				return;
-			}
-
-			event.preventDefault();
-
-			if (!validateCurrentStep(form, currentStepKey)) {
-				return;
-			}
-
-			if (!tokenField) {
-				showVerificationConfigurationMessage();
-				return;
-			}
-
-			tokenField.value = '';
-
-			if (!siteKey || typeof window.grecaptcha === 'undefined' || typeof window.grecaptcha.execute !== 'function' || typeof window.grecaptcha.ready !== 'function') {
-				showVerificationConfigurationMessage();
-				return;
-			}
-
-			if (submitButton) {
-				submitButton.disabled = true;
-			}
-
-			window.grecaptcha.ready(function () {
-				window.grecaptcha.execute(siteKey, { action: action }).then(function (token) {
-					if (!token) {
-						showVerificationConfigurationMessage();
-
-						if (submitButton) {
-							submitButton.disabled = false;
-						}
-
-						return;
-					}
-
-					tokenField.value = token;
-					isSubmittingWithRecaptcha = true;
-
-					if (window.HTMLFormElement && window.HTMLFormElement.prototype && typeof window.HTMLFormElement.prototype.submit === 'function') {
-						window.HTMLFormElement.prototype.submit.call(form);
-					} else {
-						form.submit();
-					}
-				}).catch(function () {
-					showVerificationConfigurationMessage();
-
-					if (submitButton) {
-						submitButton.disabled = false;
-					}
-				});
-			});
+		window.HFOGolfRecaptcha.bind(form, {
+			tokenField: form.querySelector('[data-hfo-golf-registration-recaptcha-token]'),
+			submitButton: submitButton,
+			validate: function () {
+				prepareFormForSubmit(form);
+				return validateCurrentStep(form, currentStepKey);
+			},
+			onError: showVerificationConfigurationMessage
 		});
 
 		form.addEventListener('change', function (event) {
@@ -613,3 +559,4 @@
 	setTimeout(window.HFOGolfRegistrationInit, 250);
 	setTimeout(window.HFOGolfRegistrationInit, 1000);
 }());
+

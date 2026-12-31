@@ -52,19 +52,11 @@ class HFO_Golf_Registration_Frontend {
 		}
 
 		$site_key = trim( (string) get_option( HFO_Golf_Registration_Form_Shortcode::RECAPTCHA_SITE_KEY_OPTION, '' ) );
-		if ( '' !== $site_key ) {
-			wp_enqueue_script(
-				'hfo-golf-registration-recaptcha',
-				'https://www.google.com/recaptcha/api.js?render=' . rawurlencode( $site_key ),
-				array(),
-				null,
-				true
-			);
-		}
+		HFO_Golf_Registration_Form_Shortcode::enqueue_recaptcha_assets();
 		wp_enqueue_script(
 			'hfo-golf-registration-legacy-recaptcha',
 			plugins_url( 'assets/js/hfo-golf-registration-legacy-recaptcha.js', HFO_GOLF_REGISTRATION_FILE ),
-			'' !== $site_key ? array( 'hfo-golf-registration-recaptcha' ) : array(),
+			array( 'hfo-golf-registration-recaptcha-submit' ),
 			HFO_GOLF_REGISTRATION_VERSION,
 			true
 		);
@@ -401,3 +393,4 @@ class HFO_Golf_Registration_Frontend {
 		<?php
 	}
 }
+
