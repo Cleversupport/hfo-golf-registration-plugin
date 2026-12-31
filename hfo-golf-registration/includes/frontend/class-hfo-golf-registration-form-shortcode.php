@@ -572,6 +572,13 @@ class HFO_Golf_Registration_Form_Shortcode {
 			wp_die( esc_html__( 'Verification failed. Please try again.', 'hfo-golf-registration' ) );
 		}
 
+		// Reject tokens issued for other domains, even when the site key is shared.
+		$expected_hostname = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+		$token_hostname    = isset( $body['hostname'] ) ? strtolower( (string) $body['hostname'] ) : '';
+		if ( '' === $expected_hostname || $token_hostname !== $expected_hostname ) {
+			wp_die( esc_html__( 'Verification failed. Please try again.', 'hfo-golf-registration' ) );
+		}
+
 		$score         = isset( $body['score'] ) && is_numeric( $body['score'] ) ? (float) $body['score'] : 0;
 		$minimum_score = (float) get_option( self::RECAPTCHA_MINIMUM_SCORE_OPTION, 0.5 );
 
