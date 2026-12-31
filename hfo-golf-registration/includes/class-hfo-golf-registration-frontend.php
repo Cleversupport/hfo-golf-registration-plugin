@@ -51,13 +51,28 @@ class HFO_Golf_Registration_Frontend {
 			$redirect_to = home_url( '/' );
 		}
 
+		$site_key = trim( (string) get_option( HFO_Golf_Registration_Form_Shortcode::RECAPTCHA_SITE_KEY_OPTION, '' ) );
+		HFO_Golf_Registration_Form_Shortcode::enqueue_recaptcha_assets();
+		wp_enqueue_script(
+			'hfo-golf-registration-legacy-recaptcha',
+			plugins_url( 'assets/js/hfo-golf-registration-legacy-recaptcha.js', HFO_GOLF_REGISTRATION_FILE ),
+			array( 'hfo-golf-registration-recaptcha-submit' ),
+			HFO_GOLF_REGISTRATION_VERSION,
+			true
+		);
+
 		ob_start();
 		?>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-hfo-golf-legacy-form data-recaptcha-site-key="<?php echo esc_attr( $site_key ); ?>" data-recaptcha-action="<?php echo esc_attr( HFO_Golf_Registration_Form_Shortcode::RECAPTCHA_ACTION ); ?>">
 			<input type="hidden" name="action" value="hfo_golf_registration_submit" />
 			<input type="hidden" name="event_id" value="<?php echo esc_attr( $event_id ); ?>" />
 			<input type="hidden" name="redirect_to" value="<?php echo esc_url( $redirect_to ); ?>" />
 			<?php wp_nonce_field( self::NONCE_ACTION, self::NONCE_NAME ); ?>
+			<input type="hidden" name="<?php echo esc_attr( HFO_Golf_Registration_Form_Shortcode::RECAPTCHA_TOKEN_FIELD ); ?>" value="" data-hfo-golf-legacy-recaptcha-token />
+			<div style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+				<label for="hfo-golf-legacy-website"><?php esc_html_e( 'Website', 'hfo-golf-registration' ); ?></label>
+				<input id="hfo-golf-legacy-website" name="<?php echo esc_attr( HFO_Golf_Registration_Form_Shortcode::HONEYPOT_FIELD ); ?>" type="text" tabindex="-1" autocomplete="off" value="" />
+			</div>
 
 			<h3><?php esc_html_e( 'Main Contact', 'hfo-golf-registration' ); ?></h3>
 			<?php $this->render_text_field( 'main_contact_name', true ); ?>
@@ -105,6 +120,10 @@ class HFO_Golf_Registration_Frontend {
 		if ( ! isset( $_POST[ self::NONCE_NAME ] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ self::NONCE_NAME ] ) ), self::NONCE_ACTION ) ) {
 			wp_die( esc_html__( 'Invalid request.', 'hfo-golf-registration' ) );
 		}
+
+		// The legacy endpoint must enforce the same protection as the multi-step form.
+		$anti_spam = new HFO_Golf_Registration_Form_Shortcode();
+		$anti_spam->validate_anti_spam();
 
 		$event_id = isset( $_POST['event_id'] ) ? absint( wp_unslash( $_POST['event_id'] ) ) : 0;
 		$event    = $this->get_valid_event( $event_id );
@@ -374,3 +393,4 @@ class HFO_Golf_Registration_Frontend {
 		<?php
 	}
 }
+

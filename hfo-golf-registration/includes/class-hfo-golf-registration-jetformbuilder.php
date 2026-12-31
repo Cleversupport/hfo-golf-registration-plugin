@@ -32,8 +32,15 @@ class HFO_Golf_Registration_JetFormBuilder {
 
 		$request = isset( $_POST ) && is_array( $_POST ) ? wp_unslash( $_POST ) : array();
 
-		if ( ! isset( $request['hfo_golf_registration_form'] ) || '1' !== (string) $request['hfo_golf_registration_form'] ) {
+		if ( ! isset( $request['hfo_golf_registration_form'] ) || '1' !== $request['hfo_golf_registration_form'] ) {
 			return;
+		}
+
+		// JetFormBuilder forms are configured outside this plugin. Require the same
+		// token and honeypot as the native forms; never accept an unprotected intake.
+		$verification = HFO_Golf_Registration_Form_Shortcode::check_anti_spam( $_POST );
+		if ( is_wp_error( $verification ) ) {
+			throw new \Exception( $verification->get_error_message() );
 		}
 
 		$event_id = isset( $request['related_event'] ) ? absint( $request['related_event'] ) : 0;
@@ -185,3 +192,4 @@ class HFO_Golf_Registration_JetFormBuilder {
 	}
 
 }
+
