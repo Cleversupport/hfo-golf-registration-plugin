@@ -87,3 +87,46 @@ foreach ( array( new HFO_Golf_Registration_Form_Shortcode(), new HFO_Golf_Regist
 		echo 'PASS: blocked intake ' . get_class( $intake ) . "\n";
 	}
 }
+
+function wp_slash( $value ) { return addslashes( $value ); }
+require __DIR__ . '/../hfo-golf-registration/includes/woocommerce/class-hfo-golf-checkout-security.php';
+class CheckoutRequestStub {
+	private $method;
+	private $route;
+	private $headers;
+	public function __construct( $method, $route, $headers = array() ) { $this->method = $method; $this->route = $route; $this->headers = $headers; }
+	public function get_method() { return $this->method; }
+	public function get_route() { return $this->route; }
+	public function get_header( $name ) { return $this->headers[$name] ?? ''; }
+}
+class CheckoutErrorsStub {
+	public $count = 0;
+	public function add( $code, $message ) { $this->count++; }
+}
+$guard = new HFO_Golf_Checkout_Security();
+$checkout_good = array_replace( $good, array( 'action' => HFO_Golf_Checkout_Security::ACTION ) );
+$headers = array( HFO_Golf_Checkout_Security::TOKEN_HEADER => 'test-token', HFO_Golf_Checkout_Security::TRAP_HEADER => 'empty' );
+function checkout_case( $name, $method, $route, $headers, $body, $blocked, $calls ) {
+	$GLOBALS['response'] = array( 'code' => 200, 'body' => json_encode( $body ) );
+	$GLOBALS['calls'] = 0;
+	$result = $GLOBALS['guard']->verify_store_checkout( null, null, new CheckoutRequestStub( $method, $route, $headers ) );
+	if ( $blocked !== is_wp_error( $result ) || $calls !== $GLOBALS['calls'] ) {
+		throw new RuntimeException( 'Failed: ' . $name );
+	}
+	echo "PASS: $name\n";
+}
+checkout_case( 'checkout GET unchanged', 'GET', '/wc/store/v1/checkout', array(), $checkout_good, false, 0 );
+checkout_case( 'checkout PUT unchanged', 'PUT', '/wc/store/v1/checkout', array(), $checkout_good, false, 0 );
+checkout_case( 'cart POST unchanged', 'POST', '/wc/store/v1/cart/add-item', array(), $checkout_good, false, 0 );
+checkout_case( 'payment POST missing proof blocked', 'POST', '/wc/store/v1/checkout', array(), $checkout_good, true, 0 );
+checkout_case( 'existing order POST missing proof blocked', 'POST', '/wc/store/v1/checkout/123', array(), $checkout_good, true, 0 );
+checkout_case( 'honeypot filled blocked', 'POST', '/wc/store/v1/checkout', array_replace( $headers, array( 'x-hfo-checkout-trap' => 'filled' ) ), $checkout_good, true, 0 );
+checkout_case( 'registration action cannot authorize checkout', 'POST', '/wc/store/v1/checkout', $headers, $good, true, 1 );
+checkout_case( 'validated checkout POST allowed', 'POST', '/wc/store/v1/checkout', $headers, $checkout_good, false, 1 );
+checkout_case( 'verified order payment allowed', 'POST', '/wc/store/v1/checkout/123', $headers, $checkout_good, false, 1 );
+checkout_case( 'low score checkout blocked', 'POST', '/wc/store/v1/checkout', $headers, array_replace( $checkout_good, array( 'score' => 0.1 ) ), true, 1 );
+$_POST = array();
+$errors = new CheckoutErrorsStub();
+$guard->verify_classic_checkout( array(), $errors );
+if ( 1 !== $errors->count ) throw new RuntimeException( 'Classic checkout did not reject missing token' );
+echo "PASS: classic checkout missing token blocked\n";

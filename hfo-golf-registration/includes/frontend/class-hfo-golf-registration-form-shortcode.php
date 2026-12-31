@@ -541,7 +541,7 @@ class HFO_Golf_Registration_Form_Shortcode {
 	 * @param array $request Raw request fields.
 	 * @return true|WP_Error
 	 */
-	public static function check_anti_spam( $request ) {
+	public static function check_anti_spam( $request, $expected_action = self::RECAPTCHA_ACTION ) {
 		$failure = new WP_Error( 'hfo_verification_failed', __( 'Verification failed. Please try again.', 'hfo-golf-registration' ) );
 
 		// Reject missing, malformed and populated honeypot fields before calling Google.
@@ -584,7 +584,7 @@ class HFO_Golf_Registration_Form_Shortcode {
 		}
 
 		$body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
-		if ( ! is_array( $body ) || true !== ( $body['success'] ?? false ) || self::RECAPTCHA_ACTION !== ( $body['action'] ?? '' ) ) {
+		if ( ! is_array( $body ) || true !== ( $body['success'] ?? false ) || $expected_action !== ( $body['action'] ?? '' ) ) {
 			return $failure;
 		}
 

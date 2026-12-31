@@ -17,4 +17,4 @@ jobs:
       - name: JavaScript syntax and token tests
         run: |
           find hfo-golf-registration/assets/js -name '*.js' -print0 | xargs -0 -n 1 node --check
-          node --test tests/recaptcha.test.js
+          node --test tests/*.test.js
