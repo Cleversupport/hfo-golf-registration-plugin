@@ -528,7 +528,7 @@ class HFO_Golf_Registration_Form_Shortcode {
 	 *
 	 * @return void
 	 */
-	private function validate_anti_spam() {
+	public function validate_anti_spam() {
 		$honeypot_value = isset( $_POST[ self::HONEYPOT_FIELD ] ) ? trim( sanitize_text_field( wp_unslash( $_POST[ self::HONEYPOT_FIELD ] ) ) ) : '';
 
 		if ( '' !== $honeypot_value ) {
