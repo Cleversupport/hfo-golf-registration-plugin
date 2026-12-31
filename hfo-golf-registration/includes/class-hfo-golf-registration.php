@@ -37,6 +37,9 @@ class HFO_Golf_Registration {
 		$checkout_handler = new HFO_Golf_Registration_Checkout_Handler();
 		$checkout_handler->register_hooks();
 
+		$checkout_security = new HFO_Golf_Checkout_Security();
+		$checkout_security->register_hooks();
+
 		$frontend = new HFO_Golf_Registration_Frontend();
 		$frontend->register_hooks();
 
