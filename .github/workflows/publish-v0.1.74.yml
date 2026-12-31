@@ -1,0 +1,15 @@
+name: Publish HFO Golf Registration v0.1.74
+on:
+  push:
+    branches: [release/v0.1.74]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish tested merge commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.1.74 --repo Cleversupport/hfo-golf-registration-plugin --target 68145b73e2be0e4dbe6c24ab1a277ebb4ce13ab0 --title "HFO Golf Registration v0.1.74" --notes "Checkout verification and security hardening. Existing plugin settings retained. Automated PHP and JavaScript checks passed."
